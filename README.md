@@ -1,9 +1,6 @@
 # EMPF Web Preview
 
-Browser previewer for eufyMake `.empf` project files.
-
-[Live preview](https://davidobot.net/empf-web-preview/) once the Pages build is
-published.
+Browser previewer for eufyMake `.empf` project files - [live preview](https://davidobot.net/empf-web-preview/).
 
 Drop an EMPF file on the page and it will unpack the project archive, read the
 canvas metadata, and draw a rough preview of the printable area. Current
