@@ -31,6 +31,16 @@ type EmpfCanvasInfo = NonNullable<
 
 const GITHUB_REPO_URL = "https://github.com/Davidobot/empf-web-preview";
 const GITHUB_REPO_API_URL = "https://api.github.com/repos/Davidobot/empf-web-preview";
+const MIN_ZOOM = 0.25;
+const MAX_ZOOM = 12;
+const PREVIEW_MAX_WIDTH = 1280;
+const PREVIEW_PADDING = 32;
+const TOOLBAR_ZOOM_STEP = 1.2;
+const WHEEL_ZOOM_SENSITIVITY = 0.0013;
+const WHEEL_ZOOM_EXPONENT_LIMIT = 0.45;
+
+type ViewState = { zoom: number; x: number; y: number };
+type ZoomAnchor = { clientX: number; clientY: number };
 
 export default function Home() {
   const [loadState, setLoadState] = useState<LoadState>({ status: "idle" });
@@ -104,7 +114,7 @@ export default function Home() {
           <div className="flex min-h-[620px] flex-col gap-4">
             <div
               className={[
-                "flex min-h-[420px] flex-1 items-center justify-center overflow-hidden rounded-md border border-[#d7dde3] bg-white p-3 shadow-sm",
+                "relative flex min-h-[420px] flex-1 items-center justify-center overflow-hidden rounded-md border border-[#d7dde3] bg-white p-3 shadow-sm",
                 isDragging ? "border-[#0d6f63] ring-2 ring-[#0d6f63]/25" : "",
               ].join(" ")}
               onDragOver={onDragOver}
@@ -275,24 +285,48 @@ function CanvasPreview({
     originX: number;
     originY: number;
   } | null>(null);
-  const [view, setView] = useState({ zoom: 1, x: 0, y: 0 });
+  const [view, setView] = useState<ViewState>({ zoom: 1, x: 0, y: 0 });
+  const [viewportSize, setViewportSize] = useState({ width: 960, height: 620 });
   const printParam = parsePrintParam(canvasInfo.print_param);
   const width = canvasInfo.base_map_width || printParam?.format_size_w || 656;
   const height = canvasInfo.base_map_height || printParam?.format_size_h || 823;
   const background = printParam?.color || "#ffffff";
   const baseMap = canvasInfo.base_map || printParam?.cavas_map;
   const visibleObjects = canvas.objects.filter((object) => object.visible !== false);
+  const fittedSize = getPreviewFitSize(width, height, viewportSize);
+  const zoomedSize = {
+    width: fittedSize.width * view.zoom,
+    height: fittedSize.height * view.zoom,
+  };
 
   useEffect(() => {
     setView({ zoom: 1, x: 0, y: 0 });
     dragRef.current = null;
   }, [canvas.fileName]);
 
-  function setZoom(nextZoom: number) {
-    setView((current) => ({
-      ...current,
-      zoom: clamp(nextZoom, 0.25, 6),
-    }));
+  useEffect(() => {
+    const element = viewportRef.current;
+    if (!element) {
+      return;
+    }
+    const observedElement = element;
+
+    function updateViewportSize() {
+      setViewportSize({
+        width: observedElement.clientWidth,
+        height: observedElement.clientHeight,
+      });
+    }
+
+    updateViewportSize();
+    const observer = new ResizeObserver(updateViewportSize);
+    observer.observe(observedElement);
+    return () => observer.disconnect();
+  }, []);
+
+  function zoomBy(factor: number, anchor?: ZoomAnchor) {
+    const viewport = viewportRef.current;
+    setView((current) => getAnchoredZoomView(current, current.zoom * factor, viewport, anchor));
   }
 
   function resetView() {
@@ -302,8 +336,16 @@ function CanvasPreview({
 
   function onWheel(event: ReactWheelEvent<HTMLDivElement>) {
     event.preventDefault();
-    const direction = event.deltaY > 0 ? 0.9 : 1.1;
-    setZoom(view.zoom * direction);
+    const deltaY = normalizeWheelDeltaY(event, viewportSize.height);
+    const exponent = clamp(
+      -deltaY * WHEEL_ZOOM_SENSITIVITY,
+      -WHEEL_ZOOM_EXPONENT_LIMIT,
+      WHEEL_ZOOM_EXPONENT_LIMIT,
+    );
+    zoomBy(Math.exp(exponent), {
+      clientX: event.clientX,
+      clientY: event.clientY,
+    });
   }
 
   function onPointerDown(event: ReactPointerEvent<HTMLDivElement>) {
@@ -340,8 +382,9 @@ function CanvasPreview({
 
   return (
     <div
+      data-testid="preview-viewport"
       className={[
-        "relative flex h-full w-full touch-none items-center justify-center overflow-hidden rounded-md bg-[#f4f6f8]",
+        "absolute inset-3 flex touch-none items-center justify-center overflow-hidden rounded-md bg-[#f4f6f8]",
         dragRef.current ? "cursor-grabbing" : "cursor-grab",
       ].join(" ")}
       onDoubleClick={resetView}
@@ -359,7 +402,7 @@ function CanvasPreview({
       >
         <button
           className="h-8 w-8 rounded-sm text-base font-semibold text-[#18212b] transition hover:bg-[#eef2f5]"
-          onClick={() => setZoom(view.zoom / 1.2)}
+          onClick={() => zoomBy(1 / TOOLBAR_ZOOM_STEP)}
           title="Zoom out"
           type="button"
         >
@@ -370,7 +413,7 @@ function CanvasPreview({
         </span>
         <button
           className="h-8 w-8 rounded-sm text-base font-semibold text-[#18212b] transition hover:bg-[#eef2f5]"
-          onClick={() => setZoom(view.zoom * 1.2)}
+          onClick={() => zoomBy(TOOLBAR_ZOOM_STEP)}
           title="Zoom in"
           type="button"
         >
@@ -386,18 +429,22 @@ function CanvasPreview({
         </button>
       </div>
       <div
-        className="relative max-h-[76vh] w-full max-w-[960px] overflow-hidden rounded-md border border-[#b9c2cc] bg-white shadow-[0_18px_50px_rgba(31,40,51,0.16)] will-change-transform"
+        data-testid="preview-board"
+        className="relative shrink-0 overflow-hidden rounded-md border border-[#b9c2cc] bg-white shadow-[0_18px_50px_rgba(31,40,51,0.16)] will-change-[height,transform,width]"
         style={{
-          aspectRatio: `${width} / ${height}`,
           backgroundColor: background,
-          transform: `translate(${view.x}px, ${view.y}px) scale(${view.zoom})`,
+          boxSizing: "border-box",
+          height: `${zoomedSize.height}px`,
+          transform: `translate(${view.x}px, ${view.y}px)`,
           transformOrigin: "center",
+          width: `${zoomedSize.width}px`,
         }}
       >
         {baseMap ? (
           <img
             alt=""
             className="absolute inset-0 h-full w-full select-none object-fill"
+            decoding="async"
             draggable={false}
             src={baseMap}
           />
@@ -422,6 +469,65 @@ function CanvasPreview({
 
 function clamp(value: number, min: number, max: number) {
   return Math.min(max, Math.max(min, value));
+}
+
+function getAnchoredZoomView(
+  current: ViewState,
+  nextZoom: number,
+  viewport: HTMLDivElement | null,
+  anchor?: ZoomAnchor,
+): ViewState {
+  const zoom = clamp(nextZoom, MIN_ZOOM, MAX_ZOOM);
+  if (zoom === current.zoom) {
+    return current;
+  }
+
+  if (!viewport) {
+    return { ...current, zoom };
+  }
+
+  const rect = viewport.getBoundingClientRect();
+  const anchorX = anchor ? anchor.clientX - rect.left - rect.width / 2 : 0;
+  const anchorY = anchor ? anchor.clientY - rect.top - rect.height / 2 : 0;
+  const zoomFactor = zoom / current.zoom;
+
+  return {
+    zoom,
+    x: anchorX - (anchorX - current.x) * zoomFactor,
+    y: anchorY - (anchorY - current.y) * zoomFactor,
+  };
+}
+
+function normalizeWheelDeltaY(
+  event: ReactWheelEvent<HTMLElement>,
+  viewportHeight: number,
+) {
+  if (event.deltaMode === 1) {
+    return event.deltaY * 16;
+  }
+  if (event.deltaMode === 2) {
+    return event.deltaY * viewportHeight;
+  }
+  return event.deltaY;
+}
+
+function getPreviewFitSize(
+  baseWidth: number,
+  baseHeight: number,
+  viewportSize: { width: number; height: number },
+) {
+  const aspectRatio = Math.max(1, baseWidth) / Math.max(1, baseHeight);
+  const availableWidth = Math.max(240, viewportSize.width - PREVIEW_PADDING);
+  const availableHeight = Math.max(240, viewportSize.height - PREVIEW_PADDING);
+  let width = Math.min(PREVIEW_MAX_WIDTH, availableWidth);
+  let height = width / aspectRatio;
+
+  if (height > availableHeight) {
+    height = availableHeight;
+    width = height * aspectRatio;
+  }
+
+  return { width, height };
 }
 
 function CanvasObjectView({
@@ -459,7 +565,9 @@ function CanvasObjectView({
     return (
       <img
         alt=""
+        data-testid="preview-image-object"
         className="absolute select-none object-fill ring-1 ring-black/10"
+        decoding="async"
         draggable={false}
         src={object.src}
         style={style}

@@ -1,6 +1,13 @@
 # EMPF Web Preview
 
-Browser previewer for eufyMake `.empf` project files - [live preview](https://davidobot.net/empf-web-preview/).
+Browser previewer for eufyMake `.empf` project files.
+
+[Live preview](https://davidobot.net/empf-web-preview/) once the Pages build is
+published.
+
+For branch-based publishing, serve `docs/`, not the repository root. Run
+`npm run build:pages` before committing so the hosted page uses compiled
+JavaScript instead of Vite's source entry point.
 
 Drop an EMPF file on the page and it will unpack the project archive, read the
 canvas metadata, and draw a rough preview of the printable area. Current
@@ -58,6 +65,9 @@ The decrypted payload is then parsed as a normal ZIP-style EMPF archive.
 This project was made for research and educational purposes. Use it at your own
 risk; I take no responsibility for how it is used or for any files, devices, or
 workflows affected by that use.
+
+Zooming redraws the preview at larger layout sizes, but it cannot add detail
+beyond the raster images stored in the EMPF file.
 
 This project is based on local sample files and reverse engineering of the
 installed macOS eufyMake Studio app. eufy may change the format again. If a file
