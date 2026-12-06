@@ -18,6 +18,7 @@ import {
   parseEmpfFile,
   timestampLabel,
 } from "./empf";
+import { IS_EMBED, postToParent } from "./embed";
 
 type LoadState =
   | { status: "idle" }
@@ -41,8 +42,6 @@ const WHEEL_ZOOM_EXPONENT_LIMIT = 0.45;
 
 type ViewState = { zoom: number; x: number; y: number };
 type ZoomAnchor = { clientX: number; clientY: number };
-
-const IS_EMBED = new URLSearchParams(window.location.search).get("embed") === "1";
 
 export default function Home() {
   const [loadState, setLoadState] = useState<LoadState>({ status: "idle" });
@@ -146,6 +145,20 @@ export default function Home() {
     setIsDragging(false);
     void openFile(event.dataTransfer.files?.[0]);
   }
+
+  useEffect(() => {
+    if (loadState.status === "loaded" && loadState.preview.status !== "ready") {
+      postToParent({ type: "empf-preview:error", message: loadState.preview.message });
+    } else if (loadState.status === "loaded") {
+      postToParent({
+        type: "empf-preview:loaded",
+        fileName: loadState.preview.fileName,
+        objects: loadState.preview.canvases.reduce((total, canvas) => total + canvas.objects.length, 0),
+      });
+    } else if (loadState.status === "error") {
+      postToParent({ type: "empf-preview:error", message: loadState.message });
+    }
+  }, [loadState]);
 
   const preview = loadState.status === "loaded" ? loadState.preview : null;
   const activeCanvas = preview?.canvases[activeCanvasIndex] ?? null;

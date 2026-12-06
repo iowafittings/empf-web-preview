@@ -45,6 +45,33 @@ npm run build
 npm run preview
 ```
 
+## Embedding
+
+Open the viewer with `?embed=1` to get a compact layout without the header, and
+`?src=<same-origin url>` to load a project automatically. In embed mode the
+document never scrolls internally; it reports its content height to the parent
+page, so the iframe can be sized to fit.
+
+Messages are posted to the parent with `window.parent.postMessage(msg,
+location.origin)` (the parent must be same-origin) and only when framed:
+
+| `type` | Fields | Sent |
+|---|---|---|
+| `empf-preview:resize` | `height` (integer CSS px, `ceil` of content `scrollHeight`) | on load and whenever the content size changes (coalesced per animation frame) |
+| `empf-preview:loaded` | `fileName`, `objects` (object count across all canvases) | once a project renders |
+| `empf-preview:error` | `message` | when loading or parsing fails |
+
+```html
+<iframe id="preview" src="index.html?embed=1&src=project.empf" scrolling="no"
+        style="width:100%;border:0;height:600px"></iframe>
+<script>
+  window.addEventListener("message", (e) => {
+    if (e.origin !== location.origin || e.source !== preview.contentWindow) return;
+    if (e.data?.type === "empf-preview:resize") preview.style.height = e.data.height + "px";
+  });
+</script>
+```
+
 ## Format Notes
 
 The plain EMPF archive shape is easier to understand with
