@@ -42,6 +42,8 @@ const WHEEL_ZOOM_EXPONENT_LIMIT = 0.45;
 type ViewState = { zoom: number; x: number; y: number };
 type ZoomAnchor = { clientX: number; clientY: number };
 
+const IS_EMBED = new URLSearchParams(window.location.search).get("embed") === "1";
+
 export default function Home() {
   const [loadState, setLoadState] = useState<LoadState>({ status: "idle" });
   const [activeCanvasIndex, setActiveCanvasIndex] = useState(0);
@@ -150,8 +152,11 @@ export default function Home() {
   const activeCanvasInfo = preview?.projectInfo?.canvases?.[activeCanvasIndex] ?? preview?.projectInfo?.canvases?.[0] ?? null;
 
   return (
-    <main className="min-h-screen bg-[#f7f8fa] text-[#1f2833]">
-      <div className="mx-auto flex min-h-screen w-full max-w-[1680px] flex-col px-4 py-4 sm:px-6 lg:px-8">
+    <main className={IS_EMBED ? "bg-[#f7f8fa] text-[#1f2833]" : "min-h-screen bg-[#f7f8fa] text-[#1f2833]"}>
+      <div className={IS_EMBED
+        ? "mx-auto flex w-full max-w-[1680px] flex-col px-2 py-2"
+        : "mx-auto flex min-h-screen w-full max-w-[1680px] flex-col px-4 py-4 sm:px-6 lg:px-8"}>
+        {!IS_EMBED ? (
         <header className="flex flex-wrap items-center justify-between gap-3 border-b border-[#d7dde3] pb-4">
           <div>
             <h1 className="text-2xl font-semibold tracking-normal text-[#18212b] sm:text-3xl">
@@ -172,12 +177,15 @@ export default function Home() {
             <GitHubStarButton />
           </div>
         </header>
+        ) : null}
 
-        <section className="grid flex-1 gap-4 py-4 lg:grid-cols-[minmax(0,1fr)_390px]">
-          <div className="flex min-h-[620px] flex-col gap-4">
+        <section className={IS_EMBED
+          ? "grid flex-1 gap-2 lg:grid-cols-[minmax(0,1fr)_340px]"
+          : "grid flex-1 gap-4 py-4 lg:grid-cols-[minmax(0,1fr)_390px]"}>
+          <div className={IS_EMBED ? "flex min-h-[420px] flex-col gap-2" : "flex min-h-[620px] flex-col gap-4"}>
             <div
               className={[
-                "relative flex min-h-[420px] flex-1 items-center justify-center overflow-hidden rounded-md border border-[#d7dde3] bg-white p-3 shadow-sm",
+                IS_EMBED ? "relative flex min-h-[380px] flex-1 items-center justify-center overflow-hidden rounded-md border border-[#d7dde3] bg-white p-3 shadow-sm" : "relative flex min-h-[420px] flex-1 items-center justify-center overflow-hidden rounded-md border border-[#d7dde3] bg-white p-3 shadow-sm",
                 isDragging ? "border-[#0d6f63] ring-2 ring-[#0d6f63]/25" : "",
               ].join(" ")}
               onDragOver={onDragOver}
@@ -212,7 +220,7 @@ export default function Home() {
             ) : null}
           </div>
 
-          <aside className="flex min-h-[620px] flex-col gap-4">
+          <aside className={IS_EMBED ? "flex flex-col gap-2" : "flex min-h-[620px] flex-col gap-4"}>
             <StatusPanel loadState={loadState} />
             {preview ? (
               <>
@@ -354,7 +362,9 @@ function CanvasPreview({
   const width = canvasInfo.base_map_width || printParam?.format_size_w || 656;
   const height = canvasInfo.base_map_height || printParam?.format_size_h || 823;
   const background = printParam?.color || "#ffffff";
-  const baseMap = canvasInfo.base_map || printParam?.cavas_map;
+  const rawBaseMap = canvasInfo.base_map || printParam?.cavas_map;
+  // In embed mode never load remote background images (no third-party requests).
+  const baseMap = IS_EMBED && rawBaseMap && !rawBaseMap.startsWith("data:") ? undefined : rawBaseMap;
   const visibleObjects = canvas.objects.filter((object) => object.visible !== false);
   const fittedSize = getPreviewFitSize(width, height, viewportSize);
   const zoomedSize = {
