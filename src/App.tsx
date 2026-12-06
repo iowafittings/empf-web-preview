@@ -66,6 +66,69 @@ export default function Home() {
     }
   }
 
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    const src = params.get("src");
+    if (!src) {
+      return;
+    }
+    const fallbackName = "project.empf";
+    let cancelled = false;
+
+    async function loadFromUrl(source: string) {
+      const lastSegment = (() => {
+        try {
+          const last = new URL(source, window.location.href).pathname.split("/").filter(Boolean).pop();
+          return last ? decodeURIComponent(last) : "";
+        } catch {
+          return "";
+        }
+      })();
+      const fileName = params.get("name") || lastSegment || fallbackName;
+
+      let url: URL;
+      try {
+        url = new URL(source, window.location.href);
+      } catch {
+        setLoadState({ status: "error", fileName, message: "Invalid src URL." });
+        return;
+      }
+      if (url.origin !== window.location.origin) {
+        setLoadState({
+          status: "error",
+          fileName,
+          message: "Cross-origin src URLs are not allowed; use a same-origin or relative URL.",
+        });
+        return;
+      }
+
+      setLoadState({ status: "loading", fileName });
+      try {
+        const response = await fetch(url.href, { credentials: "same-origin" });
+        if (!response.ok) {
+          throw new Error(`Could not load ${fileName}: HTTP ${response.status} ${response.statusText}`.trim());
+        }
+        const blob = await response.blob();
+        if (!cancelled) {
+          await openFile(new File([blob], fileName));
+        }
+      } catch (error) {
+        if (!cancelled) {
+          setLoadState({
+            status: "error",
+            fileName,
+            message: error instanceof Error ? error.message : String(error),
+          });
+        }
+      }
+    }
+
+    void loadFromUrl(src);
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
   function onFileChange(event: ChangeEvent<HTMLInputElement>) {
     void openFile(event.target.files?.[0]);
     event.target.value = "";
