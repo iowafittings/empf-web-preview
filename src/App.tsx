@@ -636,6 +636,37 @@ function getPreviewFitSize(
   return { width, height };
 }
 
+function parseCssColor(value: string): [number, number, number, number] | null {
+  const v = value.trim().toLowerCase();
+  if (v === "white") return [255, 255, 255, 1];
+  const hex = /^#([0-9a-f]{3}|[0-9a-f]{6})$/.exec(v);
+  if (hex) {
+    const h = hex[1].length === 3 ? hex[1].replace(/./g, (c) => c + c) : hex[1];
+    return [0, 2, 4].map((i) => parseInt(h.slice(i, i + 2), 16)).concat(1) as [number, number, number, number];
+  }
+  const m = /^rgba?\(([^)]+)\)$/.exec(v);
+  if (m) {
+    const parts = m[1].split(/[\s,/]+/).filter(Boolean).map(Number);
+    if (parts.length >= 3 && parts.every((n) => !Number.isNaN(n))) {
+      return [parts[0], parts[1], parts[2], parts[3] ?? 1];
+    }
+  }
+  return null;
+}
+
+function isVisibleColor(value: unknown): value is string {
+  if (typeof value !== "string" || !value.trim()) return false;
+  const v = value.trim().toLowerCase();
+  if (v === "transparent" || v === "none") return false;
+  const parsed = parseCssColor(v);
+  return !parsed || parsed[3] > 0;
+}
+
+function isNearWhite(value: string) {
+  const parsed = parseCssColor(value);
+  return !!parsed && parsed[3] > 0.5 && parsed[0] >= 240 && parsed[1] >= 240 && parsed[2] >= 240;
+}
+
 function CanvasObjectView({
   baseHeight,
   baseWidth,
@@ -678,6 +709,55 @@ function CanvasObjectView({
         src={object.src}
         style={style}
       />
+    );
+  }
+
+  if (object.type === "rect") {
+    const scaleX = Math.abs(numberOr(object.scaleX, 1));
+    const scaleY = Math.abs(numberOr(object.scaleY, 1));
+    const vw = Math.max(width, 0.0001);
+    const vh = Math.max(height, 0.0001);
+    const fill = typeof object.fill === "string" && object.fill ? object.fill : "transparent";
+    const hasStroke = isVisibleColor(object.stroke) && numberOr(object.strokeWidth, 0) > 0;
+    const strokeWidth = hasStroke
+      ? numberOr(object.strokeWidth, 0) * ((scaleX + scaleY) / 2)
+      : 0;
+    const rx = Math.min(numberOr(object.rx, 0) * scaleX, vw / 2);
+    const ry = Math.min(numberOr(object.ry, 0) * scaleY, vh / 2);
+    const inset = strokeWidth / 2;
+    const rectProps = {
+      x: inset,
+      y: inset,
+      width: Math.max(vw - strokeWidth, 0),
+      height: Math.max(vh - strokeWidth, 0),
+      rx: Math.max(rx - inset, 0),
+      ry: Math.max(ry - inset, 0),
+    };
+    return (
+      <svg
+        aria-hidden="true"
+        data-testid="preview-rect-object"
+        className="absolute select-none overflow-visible"
+        preserveAspectRatio="none"
+        style={style}
+        viewBox={`0 0 ${vw} ${vh}`}
+      >
+        <rect
+          {...rectProps}
+          style={{
+            fill,
+            stroke: hasStroke ? (object.stroke as string) : "none",
+            strokeWidth,
+          }}
+        />
+        {!hasStroke && isNearWhite(fill) ? (
+          <rect
+            {...rectProps}
+            vectorEffect="non-scaling-stroke"
+            style={{ fill: "none", stroke: "rgba(0,0,0,0.12)", strokeWidth: 1 }}
+          />
+        ) : null}
+      </svg>
     );
   }
 
