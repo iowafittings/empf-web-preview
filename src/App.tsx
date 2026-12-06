@@ -955,7 +955,7 @@ function LayerThumb({ object }: { object: EmpfObject }) {
       className="flex h-12 w-12 shrink-0 items-center justify-center rounded-md border border-[#d7dde3] bg-[#e9edf1] text-xs font-semibold uppercase text-[#5f6b76]"
       style={{ backgroundColor: typeof object.fill === "string" ? object.fill : undefined }}
     >
-      {object.type?.slice(0, 4) || "obj"}
+      {object.type === "rect" ? null : object.type?.slice(0, 4) || "obj"}
     </span>
   );
 }
