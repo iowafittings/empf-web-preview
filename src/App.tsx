@@ -2,7 +2,6 @@ import {
   type ChangeEvent,
   type DragEvent,
   type PointerEvent as ReactPointerEvent,
-  type WheelEvent as ReactWheelEvent,
   useEffect,
   useMemo,
   useRef,
@@ -420,19 +419,36 @@ function CanvasPreview({
     setView({ zoom: 1, x: 0, y: 0 });
   }
 
-  function onWheel(event: ReactWheelEvent<HTMLDivElement>) {
-    event.preventDefault();
-    const deltaY = normalizeWheelDeltaY(event, viewportSize.height);
-    const exponent = clamp(
-      -deltaY * WHEEL_ZOOM_SENSITIVITY,
-      -WHEEL_ZOOM_EXPONENT_LIMIT,
-      WHEEL_ZOOM_EXPONENT_LIMIT,
-    );
-    zoomBy(Math.exp(exponent), {
-      clientX: event.clientX,
-      clientY: event.clientY,
-    });
-  }
+  // Native non-passive listener so preventDefault works (React registers wheel as passive).
+  useEffect(() => {
+    const element = viewportRef.current;
+    if (!element) {
+      return;
+    }
+    function onWheel(event: WheelEvent) {
+      if (event.target instanceof Element && event.target.closest("[data-wheel-ignore]")) {
+        return;
+      }
+      // Embed mode: plain wheel scrolls the parent page; only Ctrl/Meta+wheel
+      // (including trackpad pinch, delivered as ctrlKey wheel) zooms.
+      if (IS_EMBED && !event.ctrlKey && !event.metaKey) {
+        return;
+      }
+      event.preventDefault();
+      const deltaY = normalizeWheelDeltaY(event, viewportSize.height);
+      const exponent = clamp(
+        -deltaY * WHEEL_ZOOM_SENSITIVITY,
+        -WHEEL_ZOOM_EXPONENT_LIMIT,
+        WHEEL_ZOOM_EXPONENT_LIMIT,
+      );
+      zoomBy(Math.exp(exponent), {
+        clientX: event.clientX,
+        clientY: event.clientY,
+      });
+    }
+    element.addEventListener("wheel", onWheel, { passive: false });
+    return () => element.removeEventListener("wheel", onWheel);
+  }, [viewportSize.height]);
 
   function onPointerDown(event: ReactPointerEvent<HTMLDivElement>) {
     if (event.button !== 0) {
@@ -478,13 +494,12 @@ function CanvasPreview({
       onPointerDown={onPointerDown}
       onPointerMove={onPointerMove}
       onPointerUp={onPointerEnd}
-      onWheel={onWheel}
       ref={viewportRef}
     >
       <div
         className="absolute right-3 top-3 z-10 flex items-center gap-1 rounded-md border border-[#c8d0d8] bg-white/95 p-1 shadow-sm"
+        data-wheel-ignore
         onPointerDown={(event) => event.stopPropagation()}
-        onWheel={(event) => event.stopPropagation()}
       >
         <button
           className="h-8 w-8 rounded-sm text-base font-semibold text-[#18212b] transition hover:bg-[#eef2f5]"
@@ -514,6 +529,11 @@ function CanvasPreview({
           Reset
         </button>
       </div>
+      {IS_EMBED ? (
+        <div className="pointer-events-none absolute bottom-2 left-2 z-10 rounded-md bg-white/90 px-2 py-1 text-xs font-medium text-[#42505c] shadow-sm">
+          Ctrl + scroll to zoom
+        </div>
+      ) : null}
       <div
         data-testid="preview-board"
         className="relative shrink-0 overflow-hidden rounded-md border border-[#b9c2cc] bg-white shadow-[0_18px_50px_rgba(31,40,51,0.16)] will-change-[height,transform,width]"
@@ -585,7 +605,7 @@ function getAnchoredZoomView(
 }
 
 function normalizeWheelDeltaY(
-  event: ReactWheelEvent<HTMLElement>,
+  event: Pick<WheelEvent, "deltaMode" | "deltaY">,
   viewportHeight: number,
 ) {
   if (event.deltaMode === 1) {

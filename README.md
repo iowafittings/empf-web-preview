@@ -61,6 +61,10 @@ location.origin)` (the parent must be same-origin) and only when framed:
 | `empf-preview:loaded` | `fileName`, `objects` (object count across all canvases) | once a project renders |
 | `empf-preview:error` | `message` | when loading or parsing fails |
 
+In embed mode a plain mouse wheel over the canvas scrolls the parent page; zoom
+with Ctrl/Cmd + wheel (trackpad pinch works too), the toolbar buttons, or reset
+with a double click. Dragging pans.
+
 ```html
 <iframe id="preview" src="index.html?embed=1&src=project.empf" scrolling="no"
         style="width:100%;border:0;height:600px"></iframe>
