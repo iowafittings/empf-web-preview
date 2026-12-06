@@ -34,6 +34,9 @@ export type EmpfObject = {
   flipY?: boolean;
   fill?: string;
   stroke?: string | null;
+  strokeWidth?: number;
+  rx?: number;
+  ry?: number;
   subPrintModel?: number;
   whiteLayerNum?: number;
   colorLayerNum?: number;
